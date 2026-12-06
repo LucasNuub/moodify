@@ -13,6 +13,7 @@ An AI-powered mood playlist curator built with React + Groq. Pick a mood categor
 - 6 mood categories — Sad, Hype, Late Night, Happy, Reflective, Romantic
 - Hindi / English language toggle (Bollywood or English songs)
 - 🍻 **Drunk Mode** (Hindi only) — one tap, no typing: **📻 90s Classics** (Kishore, Rafi, Kumar Sanu sing-alongs) or **🪩 Party / Dance** (Bollywood & desi bangers), 10 songs each
+- 🔊 **Shaadi DJ** (Hindi only) — pick the function (🥁 Baraat, 💃 Sangeet, 🌿 Mehendi, 🎛️ DJ Night) and get 10 Bollywood + Punjabi dhol bangers; every song opens its **DJ remix** on Spotify, with bass-pulse party lights on screen
 - Powered by Groq's free tier (GPT-OSS 120B by default, with automatic fallback if a model is retired)
 - One-click search on Spotify for the full playlist or individual songs
 - Dark UI with mood-reactive accent colours
