@@ -1,3 +1,5 @@
+import { callGroq } from "./_groq.js";
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -9,32 +11,24 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { messages } = req.body;
+    const { messages } = req.body || {};
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: "Missing messages array" });
     }
 
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        max_tokens: 1000,
-        messages,
-      }),
+    const { data, error } = await callGroq({
+      apiKey,
+      messages,
+      model: process.env.GROQ_MODEL,
     });
 
-    const data = await response.json();
-
-    if (data.error) {
-      return res.status(502).json({ error: data.error.message || "Groq API error" });
+    if (error) {
+      return res.status(502).json({ error });
     }
 
     return res.status(200).json(data);
   } catch (e) {
+    console.error("generate handler error:", e);
     return res.status(500).json({ error: "Internal server error" });
   }
 }

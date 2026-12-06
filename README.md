@@ -2,9 +2,9 @@
 
 > Describe how you feel. Get the perfect songs for it.
 
-🔗 **Live:** [moodify-six-xi.vercel.app](https://moodify-six-xi.vercel.app)
+🔗 **Live:** [moodify-five-eta.vercel.app](https://moodify-five-eta.vercel.app)
 
-An AI-powered mood playlist curator built with React + Groq (Llama 3). Pick a mood category, describe your vibe in your own words, choose Hindi or English — and get a curated playlist in seconds. Each song links straight to Spotify.
+An AI-powered mood playlist curator built with React + Groq. Pick a mood category, describe your vibe in your own words, choose Hindi or English — and get a curated playlist in seconds. Each song links straight to Spotify.
 
 ---
 
@@ -12,7 +12,8 @@ An AI-powered mood playlist curator built with React + Groq (Llama 3). Pick a mo
 
 - 6 mood categories — Sad, Hype, Late Night, Happy, Reflective, Romantic
 - Hindi / English language toggle (Bollywood or English songs)
-- Powered by Groq's free Llama 3.3 70B model
+- 🍻 **Drunk Mode** (Hindi only) — one tap, no typing: **📻 90s Classics** (Kishore, Rafi, Kumar Sanu sing-alongs) or **🪩 Party / Dance** (Bollywood & desi bangers), 10 songs each
+- Powered by Groq's free tier (GPT-OSS 120B by default, with automatic fallback if a model is retired)
 - One-click search on Spotify for the full playlist or individual songs
 - Dark UI with mood-reactive accent colours
 
@@ -37,6 +38,8 @@ GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxxxxxxxxxx
 
 > This file is in `.gitignore` — it will never be committed.
 
+Optional: add `GROQ_MODEL=<model id>` to use a different [Groq model](https://console.groq.com/docs/models). If it isn't set, or that model gets retired, the app falls back to `openai/gpt-oss-120b` and then `openai/gpt-oss-20b`.
+
 ### 3. Install & run
 
 ```bash
@@ -50,7 +53,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 1. Push this repo to GitHub
 2. Import the project on [vercel.com](https://vercel.com)
-3. Add the `GROQ_API_KEY` environment variable in the Vercel dashboard
+3. Add the `GROQ_API_KEY` environment variable in the Vercel dashboard (and optionally `GROQ_MODEL`)
 4. Deploy — the `/api/generate` serverless function keeps your key safe
 
 ---
@@ -60,7 +63,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 | Layer | Tool |
 |-------|------|
 | Framework | React 19 + Vite |
-| AI | Groq API — Llama 3.3 70B Versatile (free tier) |
+| AI | Groq API — GPT-OSS 120B (free tier, configurable via `GROQ_MODEL`) |
 | Styling | Inline styles, no CSS framework |
 | Music | Spotify deep links |
 
@@ -71,7 +74,8 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 ```
 moodify/
 ├── api/
-│   └── generate.js   # Serverless proxy — keeps API key server-side
+│   ├── generate.js   # Serverless proxy — keeps API key server-side
+│   └── _groq.js      # Shared Groq call + model fallback (used by Vercel & local dev)
 ├── src/
 │   ├── App.jsx       # Main app — all UI logic
 │   └── main.jsx      # React entry point

@@ -1,12 +1,16 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
+import { callGroq } from './api/_groq.js'
 
 function apiProxy() {
   let apiKey;
+  let model;
   return {
     name: 'api-proxy',
     configureServer(server) {
-      apiKey = loadEnv('', process.cwd(), 'GROQ_').GROQ_API_KEY;
+      const env = loadEnv('', process.cwd(), 'GROQ_');
+      apiKey = env.GROQ_API_KEY;
+      model = env.GROQ_MODEL;
 
       server.middlewares.use('/api/generate', async (req, res) => {
         if (req.method !== 'POST') {
@@ -26,22 +30,10 @@ function apiProxy() {
         const { messages } = JSON.parse(body);
 
         try {
-          const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-              model: 'llama-3.3-70b-versatile',
-              max_tokens: 1000,
-              messages,
-            }),
-          });
-
-          const data = await response.json();
+          const { data, error } = await callGroq({ apiKey, messages, model });
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(data));
+          if (error) res.statusCode = 502;
+          res.end(JSON.stringify(error ? { error } : data));
         } catch {
           res.statusCode = 500;
           res.end(JSON.stringify({ error: 'Failed to reach Groq API' }));
