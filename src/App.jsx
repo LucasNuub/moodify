@@ -1,113 +1,12 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import {
+  MOODS, SPECIAL_GROUPS, SPECIAL_MODES, ANTAKSHARI_LETTERS, SHAADI_STAGES, SONG_COUNT, EXTRA_SONGS,
+} from "./modes.js";
+import {
+  resolve, startsWithLetter, randomLetter, parsePlaylist, cleanSongs, dedupe, orderByStage, trimToCount, buildShareText,
+} from "./songs.js";
 
-const MOODS = [
-  { emoji: "🌧️", label: "Sad / Heartbroken", color: "#4A7FA5", hint: "missing someone, rainy night, alone" },
-  { emoji: "🔥", label: "Hype / Energetic",   color: "#E8562A", hint: "gym, party, feeling unstoppable" },
-  { emoji: "🌙", label: "Late Night Vibes",   color: "#7C5CBF", hint: "2am, overthinking, city lights" },
-  { emoji: "☀️", label: "Happy / Feel Good",  color: "#F5A623", hint: "good day, road trip, smiling" },
-  { emoji: "💭", label: "Deep / Reflective",  color: "#4CAF91", hint: "journaling, walks, self growth" },
-  { emoji: "💕", label: "Romantic / Soft",    color: "#D4608A", hint: "crush, slow dancing, butterflies" },
-];
-
-// One-tap special modes — Hindi only, no typing needed.
-// Each group is shown as its own panel; picking any option replaces the mood chips.
-const SPECIAL_GROUPS = {
-  drunk: {
-    emoji: "🍻",
-    title: "Drunk Mode",
-    idleHint: "pick a vibe, no typing needed",
-    iconClass: "wobble",
-    nameHint: "fun, cheeky Hinglish playlist name (max 5 words)",
-  },
-  shaadi: {
-    emoji: "🔊",
-    title: "Shaadi DJ",
-    idleHint: "remix bangers for every function",
-    iconClass: "thump",
-    nameHint: "fun Hinglish shaadi-DJ playlist name (max 5 words)",
-    // Bollywood + Punjabi, so the generic "Hindi only" line would contradict the mode rules.
-    langInstruction: "Use the common romanized/English title spelling artists use.",
-    remix: true,      // song links search Spotify for the DJ remix
-    djFloor: true,    // bass-pulse lights on the result screen
-  },
-};
-
-const SHAADI_RULES = `SHAADI DJ MODE — you are the DJ at an Indian wedding.
-Only Bollywood dance hits and Punjabi bhangra / dhol tracks. NO English, Haryanvi or Bhojpuri songs.
-Pick songs that have popular DJ remix or bass-boosted versions (the versions wedding DJs actually play) and that get the whole family dancing.
-For each song return the ORIGINAL title and original artist. Do not add "remix" to the title; the app finds the remix itself.
-The searchQuery must include the word "remix" (e.g. "bollywood baraat dhol remix").`;
-
-const SPECIAL_MODES = {
-  retro: {
-    group: "drunk",
-    emoji: "📻",
-    label: "90s Classics",
-    sub: "Kishore, Rafi, Kumar Sanu…",
-    color: "#D9A35B",
-    loading: "Rewinding the cassette...",
-    cta: "🍻 Purane gaane chalao!",
-    prompt: `DRUNK MODE — old-school sing-along. Pick iconic old-school Hindi Bollywood songs that a group of slightly drunk friends would belt out together at a late-night mehfil or antakshari.
-Mix eras: golden classics (Kishore Kumar, Mohammed Rafi, Lata Mangeshkar, Asha Bhosle, R.D. Burman, Mukesh) AND 90s hits (Kumar Sanu, Udit Narayan, Alka Yagnik, Abhijeet, Sonu Nigam).
-Nostalgic, emotional, everyone-knows-the-lyrics energy. Nothing released after 2005. Hindi songs only.`,
-  },
-  party: {
-    group: "drunk",
-    emoji: "🪩",
-    label: "Party / Dance",
-    sub: "Honey Singh, Badshah, club bangers",
-    color: "#22C3E6",
-    loading: "Turning up the bass...",
-    cta: "🍻 Party shuru karo!",
-    prompt: `DRUNK MODE — party & dance. Pick high-energy Bollywood / desi party tracks that get everyone dancing: club night, wedding sangeet, baraat.
-Punjabi-Hindi tracks (Yo Yo Honey Singh, Badshah, Diljit Dosanjh, Guru Randhawa, Neha Kakkar) are welcome. NO English-language songs.
-Mix recent bangers with evergreen Bollywood dance anthems. Every song must be danceable.`,
-  },
-  baraat: {
-    group: "shaadi",
-    emoji: "🥁",
-    label: "Baraat",
-    sub: "Dhol, ghodi, road pe naach",
-    color: "#F5B700",
-    loading: "Dhol wale bhaiya aa rahe hain...",
-    cta: "🥁 Baraat nikalo!",
-    prompt: `${SHAADI_RULES}
-FUNCTION: Baraat, the groom's procession on the road. Loud dhol-driven bhangra and Bollywood baraat anthems that everyone dances to in front of the ghodi. Non-stop, high energy.`,
-  },
-  sangeet: {
-    group: "shaadi",
-    emoji: "💃",
-    label: "Sangeet",
-    sub: "Family dance performances",
-    color: "#FF5C8A",
-    loading: "Choreography set ho rahi hai...",
-    cta: "💃 Sangeet shuru karo!",
-    prompt: `${SHAADI_RULES}
-FUNCTION: Sangeet night. Bollywood dance hits that families and friends choreograph and perform on stage. Wedding-themed songs are welcome, mixed with Punjabi dance tracks.`,
-  },
-  mehendi: {
-    group: "shaadi",
-    emoji: "🌿",
-    label: "Mehendi",
-    sub: "Masti, giddha, rang-birangi",
-    color: "#7BC950",
-    loading: "Mehendi lag rahi hai...",
-    cta: "🌿 Mehendi ki masti!",
-    prompt: `${SHAADI_RULES}
-FUNCTION: Mehendi. Fun, bouncy, colourful Bollywood and Punjabi wedding songs with folk flavour (giddha, boliyan energy) that cousins and aunties dance to.`,
-  },
-  djnight: {
-    group: "shaadi",
-    emoji: "🎛️",
-    label: "DJ Night",
-    sub: "Reception, full bass",
-    color: "#A855F7",
-    loading: "Bass drop loading...",
-    cta: "🔊 DJ, bass badhao!",
-    prompt: `${SHAADI_RULES}
-FUNCTION: DJ Night (reception / cocktail party). The heaviest-bass, club-style Bollywood and Punjabi bangers that peak the dance floor late at night.`,
-  },
-};
+const MAX_SEEN = 40; // how many already-shown songs shuffle remembers
 
 function PulsingDots({ color }) {
   return (
@@ -160,11 +59,13 @@ function SpecialPanel({ groupKey, activeKey, onToggle }) {
         </span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-        {modes.map(([key, m]) => {
+        {modes.map(([key, m], idx) => {
           const on = activeKey === key;
+          const lastAlone = modes.length % 2 === 1 && idx === modes.length - 1;
           return (
             <button key={key} onClick={() => onToggle(key)} aria-pressed={on}
               style={{
+                gridColumn: lastAlone ? "1 / -1" : undefined,
                 textAlign: "left",
                 background: on ? m.color + "20" : "#15141F",
                 border: `1px solid ${on ? m.color + "90" : "#22202E"}`,
@@ -186,6 +87,69 @@ function SpecialPanel({ groupKey, activeKey, onToggle }) {
   );
 }
 
+function LetterPicker({ value, onPick, color }) {
+  const chip = on => ({
+    minWidth: "36px", padding: "5px 6px", borderRadius: "9px",
+    background: on ? color + "25" : "#15141F",
+    border: `1px solid ${on ? color + "90" : "#22202E"}`,
+    color: on ? color : "#8A87A0",
+    cursor: "pointer", fontFamily: "inherit", lineHeight: 1.15, transition: "all 0.15s",
+  });
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", justifyContent: "center" }}>
+      {ANTAKSHARI_LETTERS.map(l => {
+        const on = value?.en === l.en;
+        return (
+          <button key={l.en} onClick={() => onPick(l)} aria-pressed={on} aria-label={`Letter ${l.en}`} style={chip(on)}>
+            <div style={{ fontSize: "14px", fontWeight: "600" }}>{l.hi}</div>
+            <div style={{ fontSize: "10px", opacity: 0.75 }}>{l.en}</div>
+          </button>
+        );
+      })}
+      <button onClick={() => onPick(randomLetter(value))} aria-label="Random letter" title="Random letter"
+        style={{ ...chip(false), fontSize: "16px" }}>
+        🎲
+      </button>
+    </div>
+  );
+}
+
+// Ask the server to look the songs up on Spotify. Never throws: if Spotify
+// isn't set up (or refuses), the songs come back unchanged with search links.
+async function verifyOnSpotify(songs, remix) {
+  const unverified = { songs: songs.map(s => ({ ...s, remix })), verified: false };
+  try {
+    const res = await fetch("/api/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ songs: songs.map(({ title, artist }) => ({ title, artist })), remix }),
+    });
+    const data = await res.json();
+    if (!data.enabled || !Array.isArray(data.results)) {
+      if (data.reason) console.info("Spotify check skipped:", data.reason);
+      return unverified;
+    }
+    const found = songs.map((s, i) => {
+      const r = data.results[i];
+      if (!r?.found) return null;
+      return {
+        ...s,
+        title: r.name || s.title,
+        artist: r.artists || s.artist,
+        image: r.image || null,
+        url: r.remixUrl || r.url,
+        remix: Boolean(r.remixUrl),
+      };
+    }).filter(Boolean);
+    // If almost nothing matched, our matching is probably off; don't show an empty list.
+    if (found.length < Math.min(3, songs.length)) return unverified;
+    return { songs: found, verified: true };
+  } catch (e) {
+    console.info("Spotify check unavailable:", e);
+    return unverified;
+  }
+}
+
 export default function MoodPlaylistCurator() {
   const [mood, setMood] = useState("");
   const [selectedMood, setSelectedMood] = useState(null);
@@ -194,6 +158,9 @@ export default function MoodPlaylistCurator() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [specialMode, setSpecialMode] = useState(null); // key of SPECIAL_MODES, Hindi only
+  const [letter, setLetter] = useState(null);           // Antakshari letter
+  const [seen, setSeen] = useState([]);                 // songs already shown, for shuffle
+  const [loadingMsg, setLoadingMsg] = useState("");
 
   const special = language === "hindi" && specialMode ? SPECIAL_MODES[specialMode] : null;
   const group = special ? SPECIAL_GROUPS[special.group] : null;
@@ -217,6 +184,7 @@ export default function MoodPlaylistCurator() {
       return;
     }
     setSpecialMode(key);
+    if (SPECIAL_MODES[key].antakshari && !letter) setLetter(randomLetter());
     // A special mode replaces the mood category; drop the chip's auto-filled hint
     // but keep anything the user typed themselves.
     if (selectedMood && mood === selectedMood.hint) setMood("");
@@ -224,18 +192,29 @@ export default function MoodPlaylistCurator() {
   }
 
   async function shuffle() {
-    await generate(true);
+    await generate({ isShuffle: true });
   }
 
-  async function generate(isShuffle = false) {
+  async function generate({ isShuffle = false, nextLetter = null } = {}) {
     if (!canGenerate) return;
+    const activeLetter = special?.antakshari ? (nextLetter || letter || randomLetter()) : null;
+    if (activeLetter) setLetter(activeLetter);
+    const avoid = isShuffle ? seen : [];
+    const ctx = { letter: activeLetter };
+
     setStep("loading");
     setError("");
-    const songCount = special ? 10 : 5;
+    setLoadingMsg(special ? special.loading : "Reading your vibe...");
+
+    const songCount = special ? SONG_COUNT.special : SONG_COUNT.normal;
+    const askCount = songCount + EXTRA_SONGS;
     const langInstruction = group?.langInstruction || (language === "hindi"
       ? "Songs must be in Hindi (Bollywood or Hindi indie). Return actual popular Hindi songs. Use the common romanized/English title spelling artists use."
       : "Songs must be in English.");
-    const songTemplate = Array.from({ length: songCount }, () => `    { "title": "Song Title", "artist": "Artist Name" }`).join(",\n");
+    const songLine = group?.stages
+      ? `    { "title": "Song Title", "artist": "Artist Name", "stage": "warmup | build | peak | finale" }`
+      : `    { "title": "Song Title", "artist": "Artist Name" }`;
+    const songTemplate = Array.from({ length: askCount }, () => songLine).join(",\n");
     const systemPrompt = `You are a music curator. Given a mood, return ONLY valid JSON (no markdown, no backticks, no explanation):
 {
   "playlistName": "${group ? group.nameHint : "creative evocative playlist name (max 5 words)"}",
@@ -246,10 +225,14 @@ export default function MoodPlaylistCurator() {
 ${songTemplate}
   ]
 }
-Return exactly ${songCount} real, existing songs. Songs should perfectly match the mood. Be specific, not generic. ${langInstruction}${special ? `\n\n${special.prompt}` : ""}`;
+Return exactly ${askCount} real, existing songs. Songs should perfectly match the mood. Be specific, not generic. ${langInstruction}${special ? `\n\n${resolve(special.prompt, ctx)}` : ""}`;
     const userContent = special
-      ? `${group.title}: ${special.label}.${mood.trim() ? ` Extra context: "${mood.trim()}".` : ""} Language: Hindi.`
+      ? `${group.title}: ${special.label}${activeLetter ? ` — letter "${activeLetter.en}"` : ""}.${mood.trim() ? ` Extra context: "${mood.trim()}".` : ""} Language: Hindi.`
       : `Mood: "${mood}"${selectedMood ? ` — category: ${selectedMood.label}` : ""}. Language: ${language === "hindi" ? "Hindi" : "English"}.`;
+    const shuffleText = isShuffle
+      ? ` Give me a completely different fresh set of ${askCount} songs — avoid obvious or common picks, surprise me.${avoid.length ? ` Do NOT repeat any of these songs: ${avoid.map(s => `"${s.title}"`).join(", ")}.` : ""}`
+      : "";
+
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -257,7 +240,7 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
         body: JSON.stringify({
           messages: [
             { role: "system", content: systemPrompt },
-            { role: "user", content: `${userContent}${isShuffle ? ` Give me a completely different fresh set of ${songCount} songs — avoid obvious or common picks, surprise me.` : ""}` }
+            { role: "user", content: userContent + shuffleText },
           ],
         })
       });
@@ -269,23 +252,31 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
       if (!raw) {
         throw new Error("Empty response from API");
       }
-      let clean = raw.replace(/```json|```/g, "").trim();
-      // Extract just the JSON object in case there's extra text around it
-      const firstBrace = clean.indexOf("{");
-      const lastBrace = clean.lastIndexOf("}");
-      if (firstBrace !== -1 && lastBrace !== -1) {
-        clean = clean.slice(firstBrace, lastBrace + 1);
+      const parsed = parsePlaylist(raw);
+
+      let songs = dedupe(cleanSongs(parsed.songs, { stages: group?.stages }), avoid);
+      if (activeLetter) songs = songs.filter(s => startsWithLetter(s.title, activeLetter.en));
+      if (!songs.length) {
+        throw new Error(activeLetter
+          ? `Couldn't find songs starting with "${activeLetter.en}" — try again or pick another letter`
+          : "No new songs found — try again");
       }
-      const parsed = JSON.parse(clean);
-      if (!parsed.songs || !Array.isArray(parsed.songs)) {
-        throw new Error("Response missing songs array");
-      }
-      setResult(parsed);
+
+      setLoadingMsg("Checking songs on Spotify...");
+      const checked = await verifyOnSpotify(songs, Boolean(group?.remix));
+      // Spotify's spelling can reveal repeats the AI spelled differently.
+      songs = dedupe(checked.songs, avoid);
+      if (group?.stages) songs = orderByStage(songs);
+      songs = trimToCount(songs, songCount);
+      if (!songs.length) throw new Error("No new songs found — try again");
+
+      setResult({ ...parsed, songs, verified: checked.verified, letter: activeLetter });
+      setSeen(prev => [...(isShuffle ? prev : []), ...songs.map(({ title, artist }) => ({ title, artist }))].slice(-MAX_SEEN));
       setStep("result");
     } catch (e) {
       console.error("Playlist generation error:", e);
       setError("Error: " + (e.message || String(e)));
-      setStep("input");
+      setStep(isShuffle || nextLetter ? "result" : "input");
     }
   }
 
@@ -294,14 +285,32 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
     window.open(`https://open.spotify.com/search/${q}`, "_blank");
   }
 
-  function searchSong(title, artist) {
-    // Shaadi DJ: open the DJ remix instead of the original.
-    const q = encodeURIComponent(`${title} ${artist}${group?.remix ? " remix" : ""}`);
+  function openSong(s) {
+    if (s.url) {
+      window.open(s.url, "_blank");
+      return;
+    }
+    // Not verified on Spotify: search instead (the DJ remix for Shaadi DJ).
+    const q = encodeURIComponent(`${s.title} ${s.artist}${s.remix ? " remix" : ""}`);
     window.open(`https://open.spotify.com/search/${q}`, "_blank");
   }
 
+  async function shareResult() {
+    const text = buildShareText(result, window.location.origin);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: result.playlistName, text });
+        return;
+      } catch (e) {
+        if (e?.name === "AbortError") return; // user closed the share sheet
+      }
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  }
+
   function reset() {
-    setStep("input"); setMood(""); setSelectedMood(null); setResult(null); setError(""); setLanguage("english"); setSpecialMode(null);
+    setStep("input"); setMood(""); setSelectedMood(null); setResult(null); setError("");
+    setLanguage("english"); setSpecialMode(null); setLetter(null); setSeen([]);
   }
 
   return (
@@ -461,6 +470,15 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
               <SpecialPanel key={g} groupKey={g} activeKey={specialMode} onToggle={toggleSpecial} />
             ))}
 
+            {special?.antakshari && letter && (
+              <div className="fade-up" style={{ marginBottom: "14px" }}>
+                <p style={{ fontSize: "12px", color: "#8A87A0", margin: "0 0 8px", textAlign: "center" }}>
+                  Kaunsa akshar? Tap the letter you're stuck on
+                </p>
+                <LetterPicker value={letter} onPick={setLetter} color={accent} />
+              </div>
+            )}
+
             <textarea
               value={mood}
               onChange={e => setMood(e.target.value)}
@@ -469,7 +487,7 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
                   ? "Optional — add anything extra, e.g. 'Punjabi shaadi, dhol must'"
                   : "Optional — add anything extra, e.g. 'terrace pe dosto ke saath'")
                 : "Describe your mood... e.g. 'missing someone at 2am, city lights outside, can't sleep'"}
-              rows={4}
+              rows={special ? 2 : 4}
               style={{
                 width: "100%", background: "#0C0B14",
                 border: `1px solid ${mood ? accent + "45" : "#1C1B28"}`,
@@ -491,7 +509,7 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
               cursor: canGenerate ? "pointer" : "not-allowed",
               fontFamily: "inherit", transition: "all 0.3s",
             }}>
-              {special ? special.cta : "✦ Find My Songs"}
+              {special ? resolve(special.cta, { letter: letter || ANTAKSHARI_LETTERS[0] }) : "✦ Find My Songs"}
             </button>
           </div>
         )}
@@ -500,7 +518,7 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
         {step === "loading" && (
           <div style={{ textAlign: "center", padding: "28px 0" }}>
             {group?.djFloor ? <Equalizer color={accent} bars={11} height={36} /> : <PulsingDots color={accent} />}
-            <p style={{ color: "#5A5770", marginTop: "18px", fontSize: "14px" }}>{special ? special.loading : "Reading your vibe..."}</p>
+            <p style={{ color: "#5A5770", marginTop: "18px", fontSize: "14px" }}>{loadingMsg}</p>
           </div>
         )}
 
@@ -522,7 +540,23 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
                   {group.emoji} {group.title} · {special.label}
                 </span>
               )}
-              <div style={{ fontSize: "44px", marginBottom: "10px" }}>{result.emoji}</div>
+              {result.letter ? (
+                <div style={{ display: "flex", justifyContent: "center", marginBottom: "12px" }}>
+                  <div style={{
+                    display: "flex", alignItems: "center", gap: "12px",
+                    padding: "10px 18px", borderRadius: "16px",
+                    background: accent + "14", border: `1px solid ${accent}45`,
+                  }}>
+                    <span style={{ fontSize: "34px", fontWeight: "800", color: accent, lineHeight: 1 }}>{result.letter.hi}</span>
+                    <span style={{ textAlign: "left" }}>
+                      <span style={{ display: "block", fontSize: "14px", fontWeight: "700", color: "#EDEAF5" }}>"{result.letter.en}" se gaane</span>
+                      <span style={{ display: "block", fontSize: "11px", color: "#5A5770" }}>chalo, gaana shuru karo!</span>
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ fontSize: "44px", marginBottom: "10px" }}>{result.emoji}</div>
+              )}
               {group?.djFloor && <div style={{ margin: "20px 0 14px" }}><Equalizer color={accent} /></div>}
               <h2 style={{ fontSize: "20px", fontWeight: "700", margin: "0 0 6px", color: "#EDEAF5" }}>
                 {result.playlistName}
@@ -535,36 +569,70 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
             {/* Song list */}
             <div style={{ marginBottom: "18px" }}>
               <p style={{ fontSize: "11px", letterSpacing: "3px", color: "#3A3850", textTransform: "uppercase", marginBottom: "10px" }}>
-                {group?.remix ? "Tap a song for its DJ remix" : "Songs to start with"}
+                {group?.remix
+                  ? (result.verified ? "Tap to play · Remix = DJ version" : "Tap a song for its DJ remix")
+                  : "Songs to start with"}
               </p>
-              {result.songs?.map((s, i) => (
-                <div key={i} className="song-row" onClick={() => searchSong(s.title, s.artist)}
-                  style={{
-                    display: "flex", alignItems: "center", gap: "12px",
-                    padding: "10px 12px", borderRadius: "10px",
-                    cursor: "pointer", transition: "background 0.15s",
-                    background: "transparent", marginBottom: "2px",
-                  }}>
-                  <span style={{ color: "#2E2D3E", fontSize: "12px", width: "16px", textAlign: "right", flexShrink: 0 }}>{i + 1}</span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: "14px", fontWeight: "500", color: "#EDEAF5", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {s.title}
+              {result.songs.map((s, i) => {
+                const stage = s.stage && s.stage !== result.songs[i - 1]?.stage
+                  ? SHAADI_STAGES.find(x => x.key === s.stage)
+                  : null;
+                return (
+                  <Fragment key={`${s.title}-${i}`}>
+                    {stage && (
+                      <p style={{
+                        fontSize: "11px", fontWeight: "700", letterSpacing: "1.5px", textTransform: "uppercase",
+                        color: accent, opacity: 0.85, textAlign: "left",
+                        margin: i === 0 ? "4px 0 4px 12px" : "14px 0 4px 12px",
+                      }}>
+                        {stage.label}
+                      </p>
+                    )}
+                    <div className="song-row" onClick={() => openSong(s)}
+                      style={{
+                        display: "flex", alignItems: "center", gap: "12px",
+                        padding: "10px 12px", borderRadius: "10px",
+                        cursor: "pointer", transition: "background 0.15s",
+                        background: "transparent", marginBottom: "2px",
+                      }}>
+                      <span style={{ color: "#2E2D3E", fontSize: "12px", width: "16px", textAlign: "right", flexShrink: 0 }}>{i + 1}</span>
+                      {s.image && (
+                        <img src={s.image} alt="" width={38} height={38} loading="lazy"
+                          style={{ borderRadius: "6px", flexShrink: 0, objectFit: "cover", background: "#15141F" }} />
+                      )}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: "14px", fontWeight: "500", color: "#EDEAF5", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {s.title}
+                        </div>
+                        <div style={{ fontSize: "12px", color: "#4A4860", marginTop: "1px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.artist}</div>
+                      </div>
+                      {s.remix && (
+                        <span style={{
+                          fontSize: "10px", fontWeight: "700", letterSpacing: "0.6px", textTransform: "uppercase",
+                          color: accent, background: accent + "18", border: `1px solid ${accent}40`,
+                          borderRadius: "6px", padding: "2px 6px", flexShrink: 0,
+                        }}>
+                          Remix
+                        </span>
+                      )}
+                      <span style={{ fontSize: "11px", color: "#2E2D3E", flexShrink: 0 }}>↗</span>
                     </div>
-                    <div style={{ fontSize: "12px", color: "#4A4860", marginTop: "1px" }}>{s.artist}</div>
-                  </div>
-                  {group?.remix && (
-                    <span style={{
-                      fontSize: "10px", fontWeight: "700", letterSpacing: "0.6px", textTransform: "uppercase",
-                      color: accent, background: accent + "18", border: `1px solid ${accent}40`,
-                      borderRadius: "6px", padding: "2px 6px", flexShrink: 0,
-                    }}>
-                      Remix
-                    </span>
-                  )}
-                  <span style={{ fontSize: "11px", color: "#2E2D3E", flexShrink: 0 }}>↗</span>
-                </div>
-              ))}
+                  </Fragment>
+                );
+              })}
             </div>
+
+            {error && <p style={{ color: "#E8562A", fontSize: "12px", margin: "0 0 12px" }}>{error}</p>}
+
+            {/* Antakshari: jump to the next letter */}
+            {result.letter && (
+              <div style={{ marginBottom: "16px" }}>
+                <p style={{ fontSize: "12px", color: "#8A87A0", margin: "0 0 8px" }}>
+                  Agla akshar? Tap the letter you got
+                </p>
+                <LetterPicker value={result.letter} onPick={l => generate({ nextLetter: l })} color={accent} />
+              </div>
+            )}
 
             {/* Shuffle */}
             <button onClick={shuffle} style={{
@@ -588,6 +656,18 @@ Return exactly ${songCount} real, existing songs. Songs should perfectly match t
               marginBottom: "10px",
             }}>
               {group?.remix ? "🎵 Find shaadi remixes on Spotify" : "🎵 Search this mood on Spotify"}
+            </button>
+
+            {/* Share */}
+            <button onClick={shareResult} style={{
+              width: "100%", padding: "13px",
+              borderRadius: "12px", border: "1px solid #25D36650",
+              background: "#25D36614",
+              color: "#25D366", fontSize: "14px", fontWeight: "600",
+              cursor: "pointer", fontFamily: "inherit",
+              marginBottom: "10px",
+            }}>
+              📤 Send to the group
             </button>
 
             <button onClick={reset} style={{

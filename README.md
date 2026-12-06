@@ -12,10 +12,12 @@ An AI-powered mood playlist curator built with React + Groq. Pick a mood categor
 
 - 6 mood categories — Sad, Hype, Late Night, Happy, Reflective, Romantic
 - Hindi / English language toggle (Bollywood or English songs)
-- 🍻 **Drunk Mode** (Hindi only) — one tap, no typing: **📻 90s Classics** (Kishore, Rafi, Kumar Sanu sing-alongs) or **🪩 Party / Dance** (Bollywood & desi bangers), 10 songs each
-- 🔊 **Shaadi DJ** (Hindi only) — pick the function (🥁 Baraat, 💃 Sangeet, 🌿 Mehendi, 🎛️ DJ Night) and get 10 Bollywood + Punjabi dhol bangers; every song opens its **DJ remix** on Spotify, with bass-pulse party lights on screen
+- 🍻 **Drunk Mode** (Hindi only) — one tap, no typing: **📻 90s Classics** (Kishore, Rafi, Kumar Sanu sing-alongs), **🪩 Party / Dance** (Bollywood & desi bangers) or **🎤 Antakshari** (pick the letter you're stuck on, get classics that start with it), 10 songs each
+- 🔊 **Shaadi DJ** (Hindi only) — pick the function (🥁 Baraat, 💃 Sangeet, 🌿 Mehendi, 🎛️ DJ Night) and get 10 Bollywood + Punjabi dhol bangers ordered like a real DJ set (warm-up → build-up → peak → finale), with **DJ remix** links and bass-pulse party lights on screen
+- ✅ **Real songs only** (optional) — with Spotify keys set, every song is checked on Spotify; made-up songs are dropped, and each song opens the exact track (or its remix) with album art
+- 🔀 **Shuffle never repeats** songs you've already seen
+- 📤 **Send to the group** — share the playlist to WhatsApp (or any app) in one tap, with a proper link preview image
 - Powered by Groq's free tier (GPT-OSS 120B by default, with automatic fallback if a model is retired)
-- One-click search on Spotify for the full playlist or individual songs
 - Dark UI with mood-reactive accent colours
 
 ---
@@ -39,7 +41,15 @@ GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxxxxxxxxxx
 
 > This file is in `.gitignore` — it will never be committed.
 
-Optional: add `GROQ_MODEL=<model id>` to use a different [Groq model](https://console.groq.com/docs/models). If it isn't set, or that model gets retired, the app falls back to `openai/gpt-oss-120b` and then `openai/gpt-oss-20b`.
+Optional extras for the same file:
+
+```
+GROQ_MODEL=openai/gpt-oss-120b       # pin a different Groq model
+SPOTIFY_CLIENT_ID=xxxxxxxxxxxxxxxx   # turns on the Spotify song check (see below)
+SPOTIFY_CLIENT_SECRET=xxxxxxxxxxxxxxxx
+```
+
+If `GROQ_MODEL` isn't set, or that model gets retired, the app falls back to `openai/gpt-oss-120b` and then `openai/gpt-oss-20b`.
 
 ### 3. Install & run
 
@@ -54,8 +64,36 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 1. Push this repo to GitHub
 2. Import the project on [vercel.com](https://vercel.com)
-3. Add the `GROQ_API_KEY` environment variable in the Vercel dashboard (and optionally `GROQ_MODEL`)
-4. Deploy — the `/api/generate` serverless function keeps your key safe
+3. Add the `GROQ_API_KEY` environment variable in the Vercel dashboard (and optionally `GROQ_MODEL`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`)
+4. Deploy — the `/api` serverless functions keep your keys safe
+
+---
+
+## Spotify song check (optional)
+
+Without Spotify keys the app works exactly the same; songs just link to a Spotify search. With keys, every AI-picked song is looked up on Spotify first: songs that don't exist are dropped, and each song opens the exact track (or its DJ remix in Shaadi DJ) with album art.
+
+**1. Create a Spotify app**
+
+1. Go to [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) and log in. Since February 2026 Spotify requires the app owner to have **Spotify Premium**.
+2. Click **Create app**. Name: `Moodify`. Description: anything. Redirect URI: `https://moodify-five-eta.vercel.app/callback` (required by the form, not used). Tick **Web API**, accept the terms, **Save**.
+3. Open the app → **Settings**. Copy the **Client ID**, then click **View client secret** and copy that too.
+
+**2. Add the keys to Vercel**
+
+1. Vercel → your **moodify** project → **Settings** → **Environment Variables**.
+2. Add `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` (tick Production and Preview), **Save**.
+3. Go to **Deployments** → latest deployment → **⋯** → **Redeploy**. New variables only apply to new deployments.
+
+**3. Check it**
+
+Open [moodify-five-eta.vercel.app/api/verify](https://moodify-five-eta.vercel.app/api/verify):
+
+- `"spotify": "connected"` — working.
+- `"spotify": "not configured"` — the variables aren't set, or you haven't redeployed.
+- `"spotify": "error"` — the detail says what Spotify answered (wrong key, Premium missing, rate limit…). The app keeps working with search links meanwhile.
+
+For local dev, put the same two lines in `.env` and restart `npm run dev`.
 
 ---
 
@@ -66,7 +104,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 | Framework | React 19 + Vite |
 | AI | Groq API — GPT-OSS 120B (free tier, configurable via `GROQ_MODEL`) |
 | Styling | Inline styles, no CSS framework |
-| Music | Spotify deep links |
+| Music | Spotify Web API (optional song check) + Spotify deep links |
 
 ---
 
@@ -75,15 +113,19 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 ```
 moodify/
 ├── api/
-│   ├── generate.js   # Serverless proxy — keeps API key server-side
-│   └── _groq.js      # Shared Groq call + model fallback (used by Vercel & local dev)
+│   ├── generate.js   # Serverless proxy to Groq — keeps API key server-side
+│   ├── verify.js     # Checks songs on Spotify (GET = connection status)
+│   ├── _groq.js      # Groq call + model fallback
+│   └── _spotify.js   # Spotify login, search and Hinglish-aware matching
 ├── src/
-│   ├── App.jsx       # Main app — all UI logic
+│   ├── App.jsx       # Main app — UI and playlist flow
+│   ├── modes.js      # Moods, Drunk Mode / Shaadi DJ / Antakshari and their prompts
+│   ├── songs.js      # Song list helpers (dedupe, DJ-set order, share text)
 │   └── main.jsx      # React entry point
-├── public/
+├── public/           # favicon, link preview image
 ├── index.html
-├── vite.config.js
-└── .env              # Your API key (not committed)
+├── vite.config.js    # Runs the /api functions locally during `npm run dev`
+└── .env              # Your API keys (not committed)
 ```
 
 ---
