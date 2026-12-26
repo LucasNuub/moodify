@@ -115,9 +115,10 @@ function LetterPicker({ value, onPick, color }) {
   );
 }
 
-// Ask the server to look the songs up on Spotify. Never throws: if Spotify
-// isn't set up (or refuses), the songs come back unchanged with search links.
-async function verifyOnSpotify(songs, remix) {
+// Ask the server to check the songs really exist (Spotify, or Deezer when
+// Spotify refuses). Never throws: if no catalog can be used, the songs come
+// back unchanged with Spotify search links.
+async function checkSongsOnline(songs, remix) {
   const unverified = { songs: songs.map(s => ({ ...s, remix })), verified: false };
   try {
     const res = await fetch("/api/verify", {
@@ -127,7 +128,7 @@ async function verifyOnSpotify(songs, remix) {
     });
     const data = await res.json();
     if (!data.enabled || !Array.isArray(data.results)) {
-      if (data.reason) console.info("Spotify check skipped:", data.reason);
+      if (data.reason) console.info("Song check skipped:", data.reason);
       return unverified;
     }
     const found = songs.map((s, i) => {
@@ -144,9 +145,9 @@ async function verifyOnSpotify(songs, remix) {
     }).filter(Boolean);
     // If almost nothing matched, our matching is probably off; don't show an empty list.
     if (found.length < Math.min(3, songs.length)) return unverified;
-    return { songs: found, verified: true };
+    return { songs: found, verified: true, checkedBy: data.provider === "deezer" ? "Deezer" : "Spotify" };
   } catch (e) {
-    console.info("Spotify check unavailable:", e);
+    console.info("Song check unavailable:", e);
     return unverified;
   }
 }
@@ -265,15 +266,15 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
           : "No new songs found — try again");
       }
 
-      setLoadingMsg("Checking songs on Spotify...");
-      const checked = await verifyOnSpotify(songs, Boolean(group?.remix));
-      // Spotify's spelling can reveal repeats the AI spelled differently.
+      setLoadingMsg("Checking the songs are real...");
+      const checked = await checkSongsOnline(songs, Boolean(group?.remix));
+      // The catalog's spelling can reveal repeats the AI spelled differently.
       songs = dedupe(checked.songs, avoid);
       if (group?.stages) songs = orderByStage(songs);
       songs = trimToCount(songs, songCount);
       if (!songs.length) throw new Error("No new songs found — try again");
 
-      const finalResult = { ...parsed, songs, verified: checked.verified, letter: activeLetter };
+      const finalResult = { ...parsed, songs, verified: checked.verified, checkedBy: checked.checkedBy || null, letter: activeLetter };
       setResult(finalResult);
       setSeen(prev => [...(isShuffle ? prev : []), ...songs.map(({ title, artist }) => ({ title, artist }))].slice(-MAX_SEEN));
       setShareState("");
@@ -307,7 +308,7 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
       window.open(s.url, "_blank");
       return;
     }
-    // Not verified on Spotify: search instead (the DJ remix for Shaadi DJ).
+    // Not checked online: search Spotify instead (the DJ remix for Shaadi DJ).
     const q = encodeURIComponent(`${s.title} ${s.artist}${s.remix ? " remix" : ""}`);
     window.open(`https://open.spotify.com/search/${q}`, "_blank");
   }
@@ -315,7 +316,7 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
   function openRecent(h) {
     const mode = h.language === "hindi" && SPECIAL_MODES[h.specialMode] ? h.specialMode : null;
     const remixGroup = mode ? Boolean(SPECIAL_GROUPS[SPECIAL_MODES[mode].group].remix) : false;
-    // Playlists saved before the Spotify check have no links: keep their remix search.
+    // Playlists saved before the song check have no links: keep their remix search.
     const songs = h.result.songs.map(s => (s.url || s.remix !== undefined ? s : { ...s, remix: remixGroup }));
     setLanguage(h.language === "hindi" ? "hindi" : "english");
     setSpecialMode(mode);
@@ -706,6 +707,12 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
                 );
               })}
             </div>
+
+            {result.verified && result.checkedBy && (
+              <p style={{ fontSize: "11px", color: "#3A3850", margin: "-8px 0 16px" }}>
+                ✓ Songs checked on {result.checkedBy}
+              </p>
+            )}
 
             {error && <p style={{ color: "#E8562A", fontSize: "12px", margin: "0 0 12px" }}>{error}</p>}
 
