@@ -80,6 +80,7 @@ export async function searchSpotify(q, env = process.env) {
     artists: (t.artists || []).map(a => ({ name: a.name })),
     image: albumImage(t),
     url: t.external_urls?.spotify || `https://open.spotify.com/track/${t.id}`,
+    popular: (t.popularity || 0) >= 50,
   }));
 }
 
