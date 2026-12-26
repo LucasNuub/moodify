@@ -16,7 +16,8 @@ An AI-powered mood playlist curator built with React + Groq. Pick a mood categor
 - 🔊 **Shaadi DJ** (Hindi only) — pick the function (🥁 Baraat, 💃 Sangeet, 🌿 Mehendi, 🎛️ DJ Night) and get 10 Bollywood + Punjabi dhol bangers ordered like a real DJ set (warm-up → build-up → peak → finale), with **DJ remix** links and bass-pulse party lights on screen
 - ✅ **Real songs only** (optional) — with Spotify keys set, every song is checked on Spotify; made-up songs are dropped, and each song opens the exact track (or its remix) with album art
 - 🔀 **Shuffle never repeats** songs you've already seen
-- 📤 **Send to the group** — share the playlist to WhatsApp (or any app) in one tap, with a proper link preview image
+- 🕘 **Recent playlists**: your last 8 playlists are saved on your device, so you can reopen one in a tap with no new AI call
+- 📤 **Share**: send a playlist (name, vibe, song list, DJ-set sections, Antakshari letter) straight to WhatsApp or any app from your phone's share sheet, or copy it on desktop; shared links show a preview image
 - Powered by Groq's free tier (GPT-OSS 120B by default, with automatic fallback if a model is retired)
 - Dark UI with mood-reactive accent colours
 

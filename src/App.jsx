@@ -5,6 +5,7 @@ import {
 import {
   resolve, startsWithLetter, randomLetter, parsePlaylist, cleanSongs, dedupe, orderByStage, trimToCount, buildShareText,
 } from "./songs.js";
+import { HISTORY_MAX, loadHistory, saveHistory, timeAgo, copyText } from "./history.js";
 
 const MAX_SEEN = 40; // how many already-shown songs shuffle remembers
 
@@ -161,6 +162,8 @@ export default function MoodPlaylistCurator() {
   const [letter, setLetter] = useState(null);           // Antakshari letter
   const [seen, setSeen] = useState([]);                 // songs already shown, for shuffle
   const [loadingMsg, setLoadingMsg] = useState("");
+  const [history, setHistory] = useState(loadHistory);
+  const [shareState, setShareState] = useState(""); // "", "copied", "failed"
 
   const special = language === "hindi" && specialMode ? SPECIAL_MODES[specialMode] : null;
   const group = special ? SPECIAL_GROUPS[special.group] : null;
@@ -270,9 +273,23 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
       songs = trimToCount(songs, songCount);
       if (!songs.length) throw new Error("No new songs found — try again");
 
-      setResult({ ...parsed, songs, verified: checked.verified, letter: activeLetter });
+      const finalResult = { ...parsed, songs, verified: checked.verified, letter: activeLetter };
+      setResult(finalResult);
       setSeen(prev => [...(isShuffle ? prev : []), ...songs.map(({ title, artist }) => ({ title, artist }))].slice(-MAX_SEEN));
+      setShareState("");
       setStep("result");
+      const entry = {
+        id: Date.now(),
+        createdAt: Date.now(),
+        result: finalResult,
+        language,
+        specialMode: special ? specialMode : null,
+        moodLabel: selectedMood?.label || null,
+        mood,
+      };
+      const nextHistory = [entry, ...history].slice(0, HISTORY_MAX);
+      setHistory(nextHistory);
+      saveHistory(nextHistory);
     } catch (e) {
       console.error("Playlist generation error:", e);
       setError("Error: " + (e.message || String(e)));
@@ -295,7 +312,30 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
     window.open(`https://open.spotify.com/search/${q}`, "_blank");
   }
 
-  async function shareResult() {
+  function openRecent(h) {
+    const mode = h.language === "hindi" && SPECIAL_MODES[h.specialMode] ? h.specialMode : null;
+    const remixGroup = mode ? Boolean(SPECIAL_GROUPS[SPECIAL_MODES[mode].group].remix) : false;
+    // Playlists saved before the Spotify check have no links: keep their remix search.
+    const songs = h.result.songs.map(s => (s.url || s.remix !== undefined ? s : { ...s, remix: remixGroup }));
+    setLanguage(h.language === "hindi" ? "hindi" : "english");
+    setSpecialMode(mode);
+    setSelectedMood(MOODS.find(m => m.label === h.moodLabel) || null);
+    setMood(typeof h.mood === "string" ? h.mood : "");
+    setLetter(h.result.letter || null);
+    setSeen(songs.map(({ title, artist }) => ({ title, artist })));
+    setResult({ ...h.result, songs });
+    setError("");
+    setShareState("");
+    setStep("result");
+  }
+
+  function clearHistory() {
+    setHistory([]);
+    saveHistory([]);
+  }
+
+  // Native share sheet on phones (WhatsApp etc.), copy to clipboard on desktop.
+  async function sharePlaylist() {
     const text = buildShareText(result, window.location.origin);
     if (navigator.share) {
       try {
@@ -305,7 +345,9 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
         if (e?.name === "AbortError") return; // user closed the share sheet
       }
     }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    const ok = await copyText(text);
+    setShareState(ok ? "copied" : "failed");
+    setTimeout(() => setShareState(""), 2500);
   }
 
   function reset() {
@@ -511,6 +553,49 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
             }}>
               {special ? resolve(special.cta, { letter: letter || ANTAKSHARI_LETTERS[0] }) : "✦ Find My Songs"}
             </button>
+
+            {/* RECENT PLAYLISTS — saved on this device */}
+            {history.length > 0 && (
+              <div style={{ marginTop: "22px" }}>
+                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <p style={{ fontSize: "11px", letterSpacing: "3px", color: "#3A3850", textTransform: "uppercase", margin: 0 }}>
+                    Your recent playlists
+                  </p>
+                  <button onClick={clearHistory} style={{
+                    background: "none", border: "none", padding: 0,
+                    color: "#4A475E", fontSize: "11px", cursor: "pointer", fontFamily: "inherit",
+                  }}>
+                    clear
+                  </button>
+                </div>
+                {history.map(h => {
+                  const sm = h.specialMode ? SPECIAL_MODES[h.specialMode] : null;
+                  const tag = sm
+                    ? `${SPECIAL_GROUPS[sm.group].title} · ${sm.label}${h.result.letter ? ` "${h.result.letter.en}"` : ""}`
+                    : h.moodLabel || (h.language === "hindi" ? "Hindi" : "English");
+                  return (
+                    <button key={h.id} className="song-row" onClick={() => openRecent(h)}
+                      style={{
+                        display: "flex", alignItems: "center", gap: "12px", width: "100%",
+                        padding: "9px 12px", borderRadius: "10px", border: "none",
+                        background: "transparent", cursor: "pointer", fontFamily: "inherit",
+                        textAlign: "left", marginBottom: "2px", transition: "background 0.15s",
+                      }}>
+                      <span style={{ fontSize: "20px", flexShrink: 0 }}>{h.result.emoji || "🎵"}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: "13px", fontWeight: "500", color: "#B5B2C8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {h.result.playlistName}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "#4A475E", marginTop: "1px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {tag} · {h.result.songs.length} songs · {timeAgo(h.createdAt)}
+                        </div>
+                      </div>
+                      <span style={{ fontSize: "11px", color: "#2E2D3E", flexShrink: 0 }}>↺</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -658,16 +743,19 @@ Return exactly ${askCount} real, existing songs. Songs should perfectly match th
               {group?.remix ? "🎵 Find shaadi remixes on Spotify" : "🎵 Search this mood on Spotify"}
             </button>
 
-            {/* Share */}
-            <button onClick={shareResult} style={{
-              width: "100%", padding: "13px",
-              borderRadius: "12px", border: "1px solid #25D36650",
-              background: "#25D36614",
-              color: "#25D366", fontSize: "14px", fontWeight: "600",
+            {/* Share — native share sheet on phones (WhatsApp etc.), copy on desktop */}
+            <button onClick={sharePlaylist} style={{
+              width: "100%", padding: "12px",
+              borderRadius: "12px", border: "1px solid #2A2840",
+              background: "#15141F",
+              color: shareState === "failed" ? "#E8562A" : shareState === "copied" ? accent : "#B5B2C8",
+              fontSize: "14px", fontWeight: "600",
               cursor: "pointer", fontFamily: "inherit",
-              marginBottom: "10px",
+              marginBottom: "10px", transition: "color 0.2s",
             }}>
-              📤 Send to the group
+              {shareState === "copied" ? "✓ Copied, paste it anywhere"
+                : shareState === "failed" ? "Couldn't copy, try again"
+                : "📤 Share this playlist"}
             </button>
 
             <button onClick={reset} style={{
