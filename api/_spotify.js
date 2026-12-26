@@ -43,11 +43,29 @@ async function searchTracks(q, token) {
   if (res.status === 401) cachedToken = null;
   if (res.status === 429) throw new SpotifyUnavailable("Spotify rate limit reached — try again in a minute.");
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new SpotifyUnavailable(`Spotify search refused (HTTP ${res.status}${data.error?.message ? `: ${data.error.message}` : ""}).`);
+    const reason = await errorReason(res);
+    let hint = "";
+    if (res.status === 403) {
+      hint = /premium/i.test(reason)
+        ? " The Spotify account that owns this app needs an active Premium plan (Spotify rule since Feb 2026). After upgrading, it can take a few hours to start working."
+        : " Spotify blocked search for this app. Since Feb 2026 Spotify requires the app owner's account to have Premium; check that, and that \"Web API\" is ticked in the app's settings.";
+    }
+    throw new SpotifyUnavailable(`Spotify search refused (HTTP ${res.status}${reason ? `: ${reason}` : ""}).${hint}`);
   }
   const data = await res.json();
   return data.tracks?.items || [];
+}
+
+// Spotify error bodies are usually JSON ({ error: { message } }) but some are plain text.
+async function errorReason(res) {
+  const text = (await res.text().catch(() => "")).trim();
+  if (!text) return "";
+  try {
+    const data = JSON.parse(text);
+    return String(data.error?.message || data.error_description || data.error || data.message || "").slice(0, 200);
+  } catch {
+    return text.replace(/\s+/g, " ").slice(0, 200);
+  }
 }
 
 // ---------- matching (Hinglish spellings vary a lot) ----------
